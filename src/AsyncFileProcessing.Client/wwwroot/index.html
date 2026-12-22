@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống Xử lý Tệp Bất đồng bộ</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <div class="badge-topic">Đề tài 05 · Phát triển ứng dụng phân tán</div>
+        <h1>Hệ thống Xử lý Tệp Bất đồng bộ</h1>
+        <p class="subtitle">Client → File API → RabbitMQ → Processing Worker → File Storage &amp; PostgreSQL</p>
+      </div>
+      <div class="status-cluster">
+        <div class="status-pill" id="apiStatus">
+          <span class="dot"></span><span>API: Đang kiểm tra...</span>
+        </div>
+        <div class="status-pill" id="dbStatus">
+          <span class="dot"></span><span>DB: --</span>
+        </div>
+        <div class="status-pill" id="mqStatus">
+          <span class="dot"></span><span>RabbitMQ: --</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Tổng tệp</div>
+        <div class="stat-value" id="statFiles">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Đang chờ (Pending)</div>
+        <div class="stat-value pending" id="statPending">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Đang xử lý (Processing)</div>
+        <div class="stat-value processing" id="statProcessing">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Hoàn tất (Completed)</div>
+        <div class="stat-value completed" id="statCompleted">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Thất bại (Failed)</div>
+        <div class="stat-value failed" id="statFailed">0</div>
+      </div>
+    </section>
+
+    <section class="actions-grid">
+      <div class="card">
+        <h2>1. Tải tệp lên hệ thống (POST /files)</h2>
+        <form id="uploadForm">
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" name="file" required />
+            <div class="dropzone-title" id="dropzoneTitle">Chọn tệp hoặc kéo thả vào đây</div>
+            <div class="dropzone-hint">Hỗ trợ ảnh (PNG/JPG/BMP/WebP), văn bản (TXT/CSV/JSON/MD), PDF, v.v. (Tối đa 50 MB)</div>
+          </label>
+          <div class="form-row">
+            <label for="fileDescription">Mô tả (tuỳ chọn)</label>
+            <input type="text" id="fileDescription" placeholder="Ví dụ: Ảnh minh hoạ bài tập lớn" />
+          </div>
+          <button type="submit" class="btn btn-primary" id="uploadBtn">Tải tệp lên</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>2. Tạo Job xử lý (POST /jobs)</h2>
+        <form id="jobForm">
+          <div class="form-row">
+            <label for="jobFileSelect">Chọn tệp đã tải lên</label>
+            <select id="jobFileSelect" required>
+              <option value="">-- Chưa có tệp nào --</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="jobOperation">Loại xử lý</label>
+            <select id="jobOperation" required>
+              <option value="Compress">Compress — Nén thành tệp .zip</option>
+              <option value="Thumbnail">Thumbnail — Tạo ảnh thu nhỏ (PNG / SVG preview)</option>
+              <option value="Convert">Convert — Chuyển đổi văn bản (UTF-8)</option>
+              <option value="Analyze">Analyze — Phân tích metadata &amp; checksum (SHA-256/MD5)</option>
+            </select>
+          </div>
+          <div class="form-row-inline" id="thumbnailOptions" style="display:none;">
+            <div class="form-row">
+              <label for="thumbWidth">Rộng (px)</label>
+              <input type="number" id="thumbWidth" min="32" max="1024" value="256" />
+            </div>
+            <div class="form-row">
+              <label for="thumbHeight">Cao (px)</label>
+              <input type="number" id="thumbHeight" min="32" max="1024" value="256" />
+            </div>
+          </div>
+          <div class="form-row" id="convertOptions" style="display:none;">
+            <label for="convertMode">Chế độ chuyển đổi</label>
+            <select id="convertMode">
+              <option value="uppercase">IN HOA (uppercase)</option>
+              <option value="lowercase">in thường (lowercase)</option>
+              <option value="json">Đóng gói JSON (json)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-accent" id="createJobBtn">Gửi yêu cầu xử lý vào RabbitMQ</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Danh sách Job xử lý (GET /jobs)</h2>
+        <div class="toolbar">
+          <select id="filterStatus" title="Lọc theo trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            <option value="Pending">Pending</option>
+            <option value="Processing">Processing</option>
+            <option value="Completed">Completed</option>
+            <option value="Failed">Failed</option>
+          </select>
+          <select id="filterOperation" title="Lọc theo thao tác">
+            <option value="">Tất cả thao tác</option>
+            <option value="Compress">Compress</option>
+            <option value="Thumbnail">Thumbnail</option>
+            <option value="Convert">Convert</option>
+            <option value="Analyze">Analyze</option>
+          </select>
+          <button class="btn btn-secondary" id="refreshBtn" type="button">Làm mới</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Job ID</th>
+              <th>Tệp nguồn</th>
+              <th>Thao tác</th>
+              <th>Trạng thái</th>
+              <th>Lần thử</th>
+              <th>Correlation ID</th>
+              <th>Cập nhật</th>
+              <th>Kết quả</th>
+            </tr>
+          </thead>
+          <tbody id="jobsTableBody">
+            <tr><td colspan="8" class="empty">Chưa có job nào.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Tệp đã tải lên (GET /files)</h2>
+        <span class="muted" id="autoRefreshNote">Tự động cập nhật mỗi 2 giây</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tên tệp</th>
+              <th>Loại MIME</th>
+              <th>Kích thước</th>
+              <th>Số Job</th>
+              <th>Thời gian tải</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="filesTableBody">
+            <tr><td colspan="6" class="empty">Chưa có tệp nào.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="detailModal" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Chi tiết Job</h3>
+        <button class="icon-btn" id="closeModalBtn" type="button">&times;</button>
+      </div>
+      <pre id="modalContent"></pre>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" style="display:none;"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
