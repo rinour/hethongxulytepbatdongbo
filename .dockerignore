@@ -4,7 +4,9 @@
 **/.vscode/
 **/.idea/
 .git/
-storage/
+/storage/
+/src/AsyncFileProcessing.Api/storage/
+/src/AsyncFileProcessing.Worker/storage/
 *.db
 *.db-shm
 *.db-wal

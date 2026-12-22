@@ -10,7 +10,9 @@ publish/
 .vscode/
 .idea/
 .env
-storage/
+/storage/
+/src/AsyncFileProcessing.Api/storage/
+/src/AsyncFileProcessing.Worker/storage/
 *.db
 *.db-shm
 *.db-wal
