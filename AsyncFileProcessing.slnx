@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AsyncFileProcessing.Contracts/AsyncFileProcessing.Contracts.csproj" />
+    <Project Path="src/AsyncFileProcessing.Infrastructure/AsyncFileProcessing.Infrastructure.csproj" />
+    <Project Path="src/AsyncFileProcessing.Api/AsyncFileProcessing.Api.csproj" />
+    <Project Path="src/AsyncFileProcessing.Worker/AsyncFileProcessing.Worker.csproj" />
+    <Project Path="src/AsyncFileProcessing.Client/AsyncFileProcessing.Client.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AsyncFileProcessing.Tests/AsyncFileProcessing.Tests.csproj" />
+  </Folder>
+</Solution>
