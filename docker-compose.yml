@@ -1,0 +1,140 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: fileproc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fileprocessing}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-fileprocessing}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - fileproc-net
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: fileproc-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - fileproc-net
+
+  file-api:
+    build:
+      context: .
+      dockerfile: src/AsyncFileProcessing.Api/Dockerfile
+    container_name: fileproc-api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Logging__UseJson: "true"
+      Database__Provider: PostgreSQL
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-fileprocessing};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__Port: "5672"
+      RabbitMq__UserName: ${RABBITMQ_DEFAULT_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RabbitMq__MaxRetries: ${RABBITMQ_MAX_RETRIES:-3}
+      RabbitMq__RetryDelayMs: ${RABBITMQ_RETRY_DELAY_MS:-5000}
+      Storage__RootPath: /data/storage
+      Storage__MaxFileSizeBytes: ${MAX_FILE_SIZE_BYTES:-52428800}
+    ports:
+      - "${FILE_API_PORT:-5000}:8080"
+    volumes:
+      - file_storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - fileproc-net
+
+  processing-worker:
+    build:
+      context: .
+      dockerfile: src/AsyncFileProcessing.Worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Logging__UseJson: "true"
+      Database__Provider: PostgreSQL
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-fileprocessing};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      RabbitMq__HostName: rabbitmq
+      RabbitMq__Port: "5672"
+      RabbitMq__UserName: ${RABBITMQ_DEFAULT_USER:-guest}
+      RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RabbitMq__MaxRetries: ${RABBITMQ_MAX_RETRIES:-3}
+      RabbitMq__RetryDelayMs: ${RABBITMQ_RETRY_DELAY_MS:-5000}
+      RabbitMq__PrefetchCount: "1"
+      Storage__RootPath: /data/storage
+    volumes:
+      - file_storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - fileproc-net
+
+  web-client:
+    build:
+      context: .
+      dockerfile: src/AsyncFileProcessing.Client/Dockerfile
+    container_name: fileproc-client
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      FileApi__BaseUrl: http://file-api:8080
+    ports:
+      - "${WEB_CLIENT_PORT:-8080}:8080"
+    depends_on:
+      file-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - fileproc-net
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  file_storage:
+
+networks:
+  fileproc-net:
+    driver: bridge
